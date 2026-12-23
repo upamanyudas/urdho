@@ -46,11 +46,7 @@ def frame(func: int, reg: int, val: int) -> bytes:
 
 def parse(func: int, data: bytes) -> int | None:
     """Value from a reply: read = 01 03 02 VVVV, write echo = 01 06 RRRR VVVV."""
-    if (
-        len(data) < 7
-        or data[1] != func
-        or crc16(data[:-2]) != int.from_bytes(data[-2:])
-    ):
+    if len(data) < 7 or data[1] != func or crc16(data[:-2]) != int.from_bytes(data[-2:]):
         return None
     return int.from_bytes(data[3:5] if func == READ else data[4:6])
 
@@ -103,9 +99,7 @@ class Desk:
             raise ConnectionError("Desk not connected")
         async with self._lock:
             self._reply = asyncio.get_running_loop().create_future()
-            await self._client.write_gatt_char(
-                DATA, frame(func, reg, val), response=False
-            )
+            await self._client.write_gatt_char(DATA, frame(func, reg, val), response=False)
             async with asyncio.timeout(3):
                 while (value := parse(func, await self._reply)) is None:
                     self._reply = asyncio.get_running_loop().create_future()
