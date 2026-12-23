@@ -3,3 +3,4 @@ __pycache__/
 .DS_Store
 .ruff_cache/
 _reference/apple-homekit-desk-request.md
+uv.lock
