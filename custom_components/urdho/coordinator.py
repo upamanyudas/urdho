@@ -18,6 +18,7 @@ _LOGGER = logging.getLogger(__name__)
 IDLE = timedelta(seconds=30)  # notices handset moves
 FAST = timedelta(seconds=0.5)  # while the height changes
 STILL_POLLS = 6  # unchanged reads before going idle again
+MAX_MISSES = 4  # failed polls in a row before entities go unavailable
 
 type UrdhoConfigEntry = ConfigEntry[DeskCoordinator]
 
@@ -37,6 +38,7 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
         self.locked: bool | None = None  # write-only on the box: unknown until set
         self.firmware: str | None = None
         self._still = STILL_POLLS
+        self._misses = 0
         self._move: asyncio.Task | None = None
 
     async def async_connect(self) -> bool:
@@ -73,7 +75,12 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
         try:
             height = await self.desk.read(HEIGHT)
         except (TimeoutError, BleakError, ConnectionError) as err:
+            # A weak link drops replies, mostly while the motor runs: keep the last height.
+            self._misses += 1
+            if self._misses < MAX_MISSES:
+                return self.data
             raise UpdateFailed(f"Height read failed: {err}") from err
+        self._misses = 0
         self._still = 0 if height != self.data else self._still + 1
         self.update_interval = FAST if self._still < STILL_POLLS else IDLE
         return height
