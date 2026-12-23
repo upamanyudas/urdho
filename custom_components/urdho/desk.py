@@ -6,7 +6,7 @@ Values are in mm.
 
 import asyncio
 from collections.abc import Callable
-import contextlib
+import logging
 
 from bleak.backends.device import BLEDevice
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
@@ -19,13 +19,17 @@ READ, WRITE = 0x03, 0x06
 MOVE = 0x1001  # 1 up, 2 stop, 3 down. Never 4: bottom reset.
 UP, STOP, DOWN = 1, 2, 3
 PRESET_GO = (0x1002, 0x1003, 0x1004)  # 1 = go
-LOCK = 0x1006  # 0 locked, 1 unlocked
+LOCK = 0x1006  # write-only: 0 locks, 1 unlocks
 PRESET_HEIGHT = (0x2001, 0x2002, 0x2003)
 HEIGHT = 0x2004
 TOP, BOTTOM = 0x2006, 0x2007
 
 EARLY_STOP_MM = 10  # the desk coasts after Stop
 FULL_STROKE_S = 60
+REPLY_S = 1  # replies take ~0.2 s; weak links drop some
+TRIES = 3  # every request is safe to resend
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def crc16(data: bytes) -> int:
@@ -91,19 +95,28 @@ class Desk:
             await self._client.write_gatt_char(CTRL, b"\x05", response=False)
 
     def _on_data(self, _: object, data: bytearray) -> None:
+        _LOGGER.debug("RX %s", data.hex(" "))
         if self._reply and not self._reply.done():
             self._reply.set_result(bytes(data))
 
     async def _send(self, func: int, reg: int, val: int) -> int:
         if not self.is_connected:
             raise ConnectionError("Desk not connected")
+        loop = asyncio.get_running_loop()
+        request = frame(func, reg, val)
         async with self._lock:
-            self._reply = asyncio.get_running_loop().create_future()
-            await self._client.write_gatt_char(DATA, frame(func, reg, val), response=False)
-            async with asyncio.timeout(3):
-                while (value := parse(func, await self._reply)) is None:
-                    self._reply = asyncio.get_running_loop().create_future()
-        return value
+            for _ in range(TRIES):
+                self._reply = loop.create_future()
+                _LOGGER.debug("TX %s", request.hex(" "))
+                await self._client.write_gatt_char(DATA, request, response=False)
+                try:
+                    async with asyncio.timeout(REPLY_S):
+                        while (value := parse(func, await self._reply)) is None:
+                            self._reply = loop.create_future()
+                    return value
+                except TimeoutError:
+                    _LOGGER.debug("No reply, resending")
+        raise TimeoutError(f"No reply from desk for register {reg:#06x}")
 
     async def read(self, reg: int) -> int:
         return await self._send(READ, reg, 1)
@@ -115,14 +128,14 @@ class Desk:
         """Drive to target mm. Up/Down run until Stop, so Stop always follows."""
         height = await self.read(HEIGHT)
         self.moving = 1 if target > height else -1
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + FULL_STROKE_S  # out of reach: give up
         try:
             await self.write(MOVE, UP if self.moving > 0 else DOWN)
-            with contextlib.suppress(TimeoutError):  # out of reach: stop at the limit
-                async with asyncio.timeout(FULL_STROKE_S):
-                    while (target - height) * self.moving > EARLY_STOP_MM:
-                        await asyncio.sleep(0.3)
-                        height = await self.read(HEIGHT)
-                        on_height(height)
+            while (target - height) * self.moving > EARLY_STOP_MM and loop.time() < deadline:
+                await asyncio.sleep(0.3)
+                height = await self.read(HEIGHT)
+                on_height(height)
         finally:
             self.moving = 0
             await self.write(MOVE, STOP)

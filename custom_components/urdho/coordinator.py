@@ -1,7 +1,6 @@
 """Keeps one desk connected and its height fresh."""
 
 import asyncio
-import contextlib
 from datetime import timedelta
 import logging
 
@@ -34,7 +33,7 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
         self.expected_connected = False
         self.top = self.bottom = 0
         self.presets = [0, 0, 0]
-        self.locked: bool | None = None
+        self.locked: bool | None = None  # write-only on the box: unknown until set
         self.firmware: str | None = None
         self._still = STILL_POLLS
         self._move: asyncio.Task | None = None
@@ -49,9 +48,6 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
             self.top, self.bottom = await self.desk.read(TOP), await self.desk.read(BOTTOM)
             self.presets = [await self.desk.read(reg) for reg in PRESET_HEIGHT]
             self.firmware = self.firmware or await self.desk.firmware()
-            # ponytail: lock read is unverified on hardware; assumed state if the box won't say.
-            with contextlib.suppress(TimeoutError):
-                self.locked = not await self.desk.read(LOCK)
         except BaseException:
             await self.desk.disconnect()
             raise
