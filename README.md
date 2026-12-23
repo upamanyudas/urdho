@@ -2,10 +2,26 @@
 
 # Urdho (ঊর্ধ্ব)
 
+[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![GitHub Release](https://img.shields.io/github/v/release/upamanyudas/urdho)](https://github.com/upamanyudas/urdho/releases)
+[![Integration Usage](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=integration%20usage&suffix=%20installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.urdho.total)](https://analytics.home-assistant.io/custom_integrations.json)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5?logo=home-assistant)](https://www.home-assistant.io)
+[![Python Version](https://img.shields.io/badge/python-3.13%20%7C%203.14-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![License](https://img.shields.io/github/license/upamanyudas/urdho)](https://github.com/upamanyudas/urdho/blob/main/LICENSE)
+[![Tests](https://img.shields.io/github/actions/workflow/status/upamanyudas/urdho/tests.yaml?label=tests)](https://github.com/upamanyudas/urdho/actions/workflows/tests.yaml)
+[![Code Style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![GitHub Activity](https://img.shields.io/github/commit-activity/y/upamanyudas/urdho)](https://github.com/upamanyudas/urdho/commits/main)
+
 Home Assistant control for standing desks with an **SAJ** control box, over Bluetooth. It talks to the same box as SAJ's *I.E. Control* app.
 
 **Tested:** StandDesk NZ, 2022 (SAJ SC01 box, SH01 handset).
 **Likely works:** any desk whose Bluetooth name starts with `SAJ` or `JZN`, or that the I.E. Control app can find. No need to open the box.
+
+## The name
+
+*Urdho* (ঊর্ধ্ব, said *oor-dho*) is Bengali for **upward**, from the Sanskrit *ūrdhva*. Yoga fans know it from *Urdhva Hastasana*, the upward salute.
+
+It's what the desk does, and what you should do more often: get up.
 
 ## Install
 
