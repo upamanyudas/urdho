@@ -1,7 +1,10 @@
-"""Frames checked against what a real SAJ SC01 box accepted and replied."""
+"""Protocol and client behaviour, against a fake box that answers like a real SAJ SC01."""
 
+import asyncio
 import importlib.util
 from pathlib import Path
+
+import pytest
 
 # desk.py alone, so CI needs bleak but not all of Home Assistant
 _path = Path(__file__).parents[1] / "custom_components/urdho/desk.py"
@@ -22,3 +25,74 @@ def test_parse() -> None:
     assert desk.parse(desk.WRITE, bytes.fromhex("010610010001ba83")) == 1  # write echo
     assert desk.parse(desk.READ, bytes.fromhex("0103020279c73e")) is None  # bad CRC
     assert desk.parse(desk.READ, bytes.fromhex("010610010001ba83")) is None  # not a read reply
+
+
+class FakeDesk:
+    """Answers frames like the box; can drop replies or go silent."""
+
+    def __init__(self, desk_obj, height: int, step: int = 0, drop: int = 0) -> None:
+        self.desk, self.height, self.step, self.drop = desk_obj, height, step, drop
+        self.sent: list[bytes] = []
+        self.silent = False
+        self.is_connected = True
+
+    async def write_gatt_char(self, _uuid: str, data: bytes, response: bool) -> None:
+        self.sent.append(data)
+        if self.drop or self.silent:
+            self.drop = max(0, self.drop - 1)
+            return
+        if data[1] == desk.READ:
+            self.height += self.step
+            body = bytes([1, desk.READ, 2]) + self.height.to_bytes(2)
+            reply = body + desk.crc16(body).to_bytes(2)
+        else:
+            reply = data  # writes are echoed
+        self.desk._on_data(None, bytearray(reply))
+
+
+def _desk(**fake) -> tuple:
+    d = desk.Desk(lambda: None)
+    d._client = FakeDesk(d, **fake)
+    return d, d._client
+
+
+def test_resends_a_lost_reply(monkeypatch) -> None:
+    monkeypatch.setattr(desk, "REPLY_S", 0.01)
+    d, fake = _desk(height=633, drop=1)
+    assert asyncio.run(d.read(desk.HEIGHT)) == 633
+    assert len(fake.sent) == 2
+
+
+def test_gives_up_after_tries(monkeypatch) -> None:
+    monkeypatch.setattr(desk, "REPLY_S", 0.01)
+    d, fake = _desk(height=633)
+    fake.silent = True
+    with pytest.raises(TimeoutError):
+        asyncio.run(d.read(desk.HEIGHT))
+    assert len(fake.sent) == desk.TRIES
+
+
+def test_goto_stops_inside_the_early_stop_margin(monkeypatch) -> None:
+    monkeypatch.setattr(asyncio, "sleep", _no_sleep)
+    d, fake = _desk(height=600, step=20)
+    seen: list[int] = []
+    asyncio.run(d.goto(800, seen.append))
+    assert 800 - desk.EARLY_STOP_MM <= seen[-1] < 800
+    assert fake.sent[-1] == desk.frame(desk.WRITE, desk.MOVE, desk.STOP)
+
+
+def test_goto_always_stops_when_the_desk_goes_quiet(monkeypatch) -> None:
+    monkeypatch.setattr(asyncio, "sleep", _no_sleep)
+    monkeypatch.setattr(desk, "REPLY_S", 0.01)
+    d, fake = _desk(height=600, step=20)
+
+    def go_quiet(height: int) -> None:
+        fake.silent = height >= 700
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(d.goto(1000, go_quiet))
+    assert fake.sent[-1] == desk.frame(desk.WRITE, desk.MOVE, desk.STOP)
+
+
+async def _no_sleep(_: float) -> None:
+    pass
