@@ -1,3 +1,5 @@
+<p align="center"><img src="custom_components/urdho/brand/icon.png" width="128" alt="Urdho logo"></p>
+
 # Urdho (ঊর্ধ্ব)
 
 Home Assistant control for standing desks with an **SAJ** control box, over Bluetooth. It talks to the same box as SAJ's *I.E. Control* app.
@@ -7,10 +9,12 @@ Home Assistant control for standing desks with an **SAJ** control box, over Blue
 
 ## Install
 
-1. HACS → ⋮ → Custom repositories → `https://github.com/upamanyudas/urdho`, type *Integration*.
-2. Install **Urdho**, then restart Home Assistant (2026.3 or newer).
-3. Close the I.E. Control app. The desk takes one connection at a time.
-4. Settings → Devices & services: the desk shows as *Discovered*. Add it.
+1. Close the I.E. Control app. The desk takes one connection at a time.
+2. Settings → Marketplace → **Add from link** → `https://github.com/upamanyudas/urdho`.
+3. Install **Urdho**. Setup opens straight away, with no restart (Home Assistant 2026.11 or newer).
+4. Pick your desk from the list.
+
+On 2026.3–2026.10, use HACS → Custom repositories instead, then restart.
 
 You need Bluetooth within reach of the desk: an ESPHome Bluetooth proxy, or the HA host's own adapter.
 
