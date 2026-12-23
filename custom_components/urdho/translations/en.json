@@ -18,9 +18,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Standing switch",
-        "description": "Which presets mean sitting and standing.",
-        "data": { "sit_preset": "Sit preset", "stand_preset": "Stand preset" }
+        "title": "Sitting and Standing",
+        "description": "Where the Sitting and Standing switches take the desk: a stored preset, or a height. The height fields only count when Height is chosen.",
+        "data": {
+          "sit": "Sitting goes to",
+          "sit_height": "Sitting height",
+          "stand": "Standing goes to",
+          "stand_height": "Standing height"
+        }
       }
     }
   }

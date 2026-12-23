@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .const import DEFAULT_HEIGHT_CM, DEFAULT_TARGET
 from .desk import BOTTOM, HEIGHT, LOCK, MOVE, PRESET_GO, PRESET_HEIGHT, STOP, TOP, Desk
 
 _LOGGER = logging.getLogger(__name__)
@@ -101,6 +102,21 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
         else:
             await self.desk.write(MOVE, STOP)
             await self.async_fast_poll()
+
+    def target_mm(self, posture: str) -> int:
+        """Where Sitting or Standing points: a preset's height, or a fixed height."""
+        options = self.config_entry.options
+        choice = options.get(posture, DEFAULT_TARGET[posture])
+        if choice == "height":
+            return round(options.get(f"{posture}_height", DEFAULT_HEIGHT_CM[posture]) * 10)
+        return self.presets[int(choice[-1]) - 1]
+
+    async def async_go(self, posture: str) -> None:
+        choice = self.config_entry.options.get(posture, DEFAULT_TARGET[posture])
+        if choice == "height":
+            self.async_goto(self.target_mm(posture))
+        else:  # the box drives to its own presets
+            await self.async_preset(int(choice[-1]) - 1)
 
     async def async_preset(self, index: int) -> None:
         await self.desk.write(PRESET_GO[index], 1)

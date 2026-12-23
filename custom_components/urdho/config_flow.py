@@ -12,8 +12,9 @@ from homeassistant.components.bluetooth import (
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import callback
+from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig
 
-from .const import CONF_SIT_PRESET, CONF_STAND_PRESET, DOMAIN, NAME_PREFIXES
+from .const import DEFAULT_HEIGHT_CM, DEFAULT_TARGET, DOMAIN, NAME_PREFIXES, SIT, STAND
 from .desk import HEIGHT, Desk
 
 
@@ -71,22 +72,23 @@ class UrdhoConfigFlow(ConfigFlow, domain=DOMAIN):
         return UrdhoOptionsFlow()
 
 
+TARGETS = {f"preset_{n}": f"Preset {n}" for n in (1, 2, 3)} | {"height": "Height"}
+HEIGHT_CM = NumberSelector(
+    NumberSelectorConfig(min=50, max=150, step=0.1, unit_of_measurement="cm", mode="box")
+)
+
+
 class UrdhoOptionsFlow(OptionsFlow):
-    """Which presets the Standing switch treats as sit and stand."""
+    """Where Sitting and Standing go: a preset, or a fixed height."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=user_input)
         options = self.config_entry.options
-        presets = vol.In([1, 2, 3])
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_SIT_PRESET, default=options.get(CONF_SIT_PRESET, 1)): presets,
-                    vol.Required(
-                        CONF_STAND_PRESET, default=options.get(CONF_STAND_PRESET, 2)
-                    ): presets,
-                }
-            ),
-        )
+        fields = {}
+        for posture in (SIT, STAND):
+            target = options.get(posture, DEFAULT_TARGET[posture])
+            height = options.get(f"{posture}_height", DEFAULT_HEIGHT_CM[posture])
+            fields[vol.Required(posture, default=target)] = vol.In(TARGETS)
+            fields[vol.Required(f"{posture}_height", default=height)] = HEIGHT_CM
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))
