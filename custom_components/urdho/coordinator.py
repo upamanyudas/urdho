@@ -1,0 +1,121 @@
+"""Keeps one desk connected and its height fresh."""
+
+import asyncio
+import contextlib
+from datetime import timedelta
+import logging
+
+from bleak.exc import BleakError
+
+from homeassistant.components import bluetooth
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .desk import BOTTOM, HEIGHT, LOCK, MOVE, PRESET_GO, PRESET_HEIGHT, STOP, TOP, Desk
+
+_LOGGER = logging.getLogger(__name__)
+IDLE = timedelta(seconds=30)  # notices handset moves
+FAST = timedelta(seconds=0.5)  # while the height changes
+STILL_POLLS = 6  # unchanged reads before going idle again
+
+type UrdhoConfigEntry = ConfigEntry[DeskCoordinator]
+
+
+class DeskCoordinator(DataUpdateCoordinator[int | None]):
+    """Height in mm. Limits, presets and lock are read on connect."""
+
+    config_entry: UrdhoConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: UrdhoConfigEntry, address: str) -> None:
+        super().__init__(hass, _LOGGER, config_entry=entry, name=entry.title, update_interval=IDLE)
+        self.address = address
+        self.desk = Desk(self.async_update_listeners)
+        self.expected_connected = False
+        self.top = self.bottom = 0
+        self.presets = [0, 0, 0]
+        self.locked: bool | None = None
+        self.firmware: str | None = None
+        self._still = STILL_POLLS
+        self._move: asyncio.Task | None = None
+
+    async def async_connect(self) -> bool:
+        self.expected_connected = True
+        device = bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
+        if device is None:
+            return False
+        try:
+            await self.desk.connect(device)
+            self.top, self.bottom = await self.desk.read(TOP), await self.desk.read(BOTTOM)
+            self.presets = [await self.desk.read(reg) for reg in PRESET_HEIGHT]
+            self.firmware = self.firmware or await self.desk.firmware()
+            # ponytail: lock read is unverified on hardware; assumed state if the box won't say.
+            with contextlib.suppress(TimeoutError):
+                self.locked = not await self.desk.read(LOCK)
+        except BaseException:
+            await self.desk.disconnect()
+            raise
+        await self.async_refresh()
+        return True
+
+    async def async_disconnect(self) -> None:
+        self.expected_connected = False
+        await self.desk.disconnect()
+        self.async_update_listeners()
+
+    async def async_connect_if_expected(self) -> None:
+        if self.expected_connected and not self.desk.is_connected:
+            try:
+                await self.async_connect()
+            except (TimeoutError, BleakError) as err:
+                _LOGGER.debug("Reconnect to %s failed: %s", self.address, err)
+
+    async def _async_update_data(self) -> int | None:
+        if not self.desk.is_connected:
+            return self.data
+        try:
+            height = await self.desk.read(HEIGHT)
+        except (TimeoutError, BleakError, ConnectionError) as err:
+            raise UpdateFailed(f"Height read failed: {err}") from err
+        self._still = 0 if height != self.data else self._still + 1
+        self.update_interval = FAST if self._still < STILL_POLLS else IDLE
+        return height
+
+    async def async_fast_poll(self) -> None:
+        self._still = 0
+        await self.async_refresh()
+
+    @callback
+    def async_goto(self, target: int) -> None:
+        if self._move:
+            self._move.cancel()
+        self._move = self.config_entry.async_create_background_task(
+            self.hass, self._goto(target), "urdho goto"
+        )
+
+    async def _goto(self, target: int) -> None:
+        try:
+            await self.desk.goto(target, self.async_set_updated_data)
+        finally:
+            await self.async_fast_poll()
+
+    async def async_stop(self) -> None:
+        if self._move and not self._move.done():
+            self._move.cancel()  # its finally sends Stop
+        else:
+            await self.desk.write(MOVE, STOP)
+            await self.async_fast_poll()
+
+    async def async_preset(self, index: int) -> None:
+        await self.desk.write(PRESET_GO[index], 1)
+        await self.async_fast_poll()
+
+    async def async_save_preset(self, index: int, mm: int) -> None:
+        await self.desk.write(PRESET_HEIGHT[index], mm)
+        self.presets[index] = await self.desk.read(PRESET_HEIGHT[index])
+        self.async_update_listeners()
+
+    async def async_set_lock(self, locked: bool) -> None:
+        await self.desk.write(LOCK, 0 if locked else 1)
+        self.locked = locked
+        self.async_update_listeners()

@@ -1,0 +1,14 @@
+{
+  "domain": "urdho",
+  "name": "Urdho",
+  "bluetooth": [{ "local_name": "SAJ*" }, { "local_name": "JZN*" }],
+  "codeowners": ["@upamanyudas"],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/upamanyudas/urdho",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/upamanyudas/urdho/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

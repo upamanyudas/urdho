@@ -1,0 +1,27 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Pick your desk. Close the I.E. Control app first: the desk takes one connection at a time.",
+        "data": { "address": "Desk" }
+      }
+    },
+    "error": {
+      "cannot_connect": "Couldn't connect. Close the I.E. Control app and try again."
+    },
+    "abort": {
+      "already_configured": "This desk is already set up.",
+      "no_devices_found": "No SAJ desk found. Close the I.E. Control app and check Bluetooth reaches the desk."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Standing switch",
+        "description": "Which presets mean sitting and standing.",
+        "data": { "sit_preset": "Sit preset", "stand_preset": "Stand preset" }
+      }
+    }
+  }
+}
