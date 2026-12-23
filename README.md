@@ -20,18 +20,25 @@ You need Bluetooth within reach of the desk: an ESPHome Bluetooth proxy, or the 
 |---|---|
 | Cover | Up, down, stop, and go to a height (%) |
 | Height | Live height in cm |
-| Standing | On = stand preset, off = sit preset. Made for HomeKit and Siri |
+| Standing / Sitting | On goes to that position, off to the other. Made for HomeKit and Siri |
 | Preset 1–3 | Drive to a stored preset |
 | Preset 1–3 height | View or edit each preset |
 | Save to preset 1–3 | Store the current height |
 | Child lock | Lock the handset |
 | Connect / Disconnect | Free the desk for the app, then take it back |
 
-Options: choose which presets count as *sit* and *stand*.
+Options: point *Sitting* and *Standing* at a preset or a height. Defaults: preset 1 and preset 2.
 
 ## HomeKit
 
-Leave the cover out of HomeKit Bridge, or "close all the blinds" lowers the desk. Use **Standing** instead.
+A plain cover shows up as a blind, so "close all the blinds" lowers the desk. Open the cover's settings in HA and set **Show as → Door**. It stays a slider in Home, out of reach of blind commands. Use **Standing** and **Sitting** for Siri.
+
+## Good to know
+
+- A weak Bluetooth link drops some replies. Urdho resends them. Put a proxy within a few metres for snappy moves.
+- Moves to a height send Stop about 3 cm early. The desk coasts the rest of the way.
+- The box may round a stored preset by 1 mm.
+- The child lock can't be read back, so its state is whatever HA last set.
 
 ## Licence
 
