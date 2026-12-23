@@ -24,7 +24,7 @@ PRESET_HEIGHT = (0x2001, 0x2002, 0x2003)
 HEIGHT = 0x2004
 TOP, BOTTOM = 0x2006, 0x2007
 
-EARLY_STOP_MM = 10  # the desk coasts after Stop
+EARLY_STOP_MM = 30  # calibration: coast + poll lag at ~55 mm/s overshot 20 mm at 10
 FULL_STROKE_S = 60
 REPLY_S = 1  # replies take ~0.2 s; weak links drop some
 TRIES = 3  # every request is safe to resend
