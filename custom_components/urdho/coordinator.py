@@ -9,6 +9,7 @@ from bleak.exc import BleakError
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DEFAULT_HEIGHT_CM, DEFAULT_TARGET
@@ -31,8 +32,8 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
     def __init__(self, hass: HomeAssistant, entry: UrdhoConfigEntry, address: str) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=entry.title, update_interval=IDLE)
         self.address = address
-        self.desk = Desk(self.async_update_listeners)
-        self.expected_connected = False
+        self.desk = Desk(self._disconnected)
+        self.expected_connected = True
         self.top = self.bottom = 0
         self.presets = [0, 0, 0]
         self.locked: bool | None = None  # write-only on the box: unknown until set
@@ -41,11 +42,23 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
         self._misses = 0
         self._move: asyncio.Task | None = None
 
-    async def async_connect(self) -> bool:
+    async def async_connect(self) -> None:
         self.expected_connected = True
+        await self.async_refresh()
+        if not self.last_update_success:
+            raise HomeAssistantError(str(self.last_exception))
+
+    @callback
+    def _disconnected(self) -> None:
+        # Desk adverts never change. Forget them so the next one calls back (HA 2026.5+).
+        if forget := getattr(bluetooth, "async_clear_advertisement_history", None):
+            forget(self.hass, self.address)
+        self.async_update_listeners()
+
+    async def _async_connect(self) -> None:
         device = bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
         if device is None:
-            return False
+            raise UpdateFailed(f"{self.address} is out of Bluetooth range")
         try:
             await self.desk.connect(device)
             self.top, self.bottom = await self.desk.read(TOP), await self.desk.read(BOTTOM)
@@ -54,24 +67,21 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
         except BaseException:
             await self.desk.disconnect()
             raise
-        await self.async_refresh()
-        return True
 
     async def async_disconnect(self) -> None:
         self.expected_connected = False
         await self.desk.disconnect()
         self.async_update_listeners()
 
-    async def async_connect_if_expected(self) -> None:
-        if self.expected_connected and not self.desk.is_connected:
-            try:
-                await self.async_connect()
-            except (TimeoutError, BleakError) as err:
-                _LOGGER.debug("Reconnect to %s failed: %s", self.address, err)
-
     async def _async_update_data(self) -> int | None:
         if not self.desk.is_connected:
-            return self.data
+            self.update_interval = IDLE  # retry every 30 s
+            if not self.expected_connected:
+                return self.data
+            try:
+                await self._async_connect()
+            except (TimeoutError, BleakError, ConnectionError) as err:
+                raise UpdateFailed(f"Can't connect to {self.address}: {err}") from err
         try:
             height = await self.desk.read(HEIGHT)
         except (TimeoutError, BleakError, ConnectionError) as err:
