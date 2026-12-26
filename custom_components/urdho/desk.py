@@ -64,6 +64,7 @@ class Desk:
         self._reply: asyncio.Future[bytes] | None = None
         self._on_disconnect = on_disconnect
         self.moving = 0  # 1 up, -1 down
+        self._late: int | None = None  # register a slow reply may still answer
 
     @property
     def is_connected(self) -> bool:
@@ -100,12 +101,15 @@ class Desk:
             self._reply.set_result(bytes(data))
 
     async def _send(self, func: int, reg: int, val: int) -> int:
-        if not self.is_connected:
-            raise ConnectionError("Desk not connected")
         loop = asyncio.get_running_loop()
         request = frame(func, reg, val)
         async with self._lock:
+            if func == READ and self._late not in (None, reg):
+                await asyncio.sleep(REPLY_S)  # read replies name no register
+                self._late = None
             for _ in range(TRIES):
+                if not self.is_connected:
+                    raise ConnectionError("Desk not connected")
                 self._reply = loop.create_future()
                 _LOGGER.debug("TX %s", request.hex(" "))
                 await self._client.write_gatt_char(DATA, request, response=False)
@@ -116,6 +120,8 @@ class Desk:
                     return value
                 except TimeoutError:
                     _LOGGER.debug("No reply, resending")
+                    if func == READ:
+                        self._late = reg
         raise TimeoutError(f"No reply from desk for register {reg:#06x}")
 
     async def read(self, reg: int) -> int:

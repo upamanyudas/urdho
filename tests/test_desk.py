@@ -30,8 +30,9 @@ def test_parse() -> None:
 class FakeDesk:
     """Answers frames like the box; can drop replies or go silent."""
 
-    def __init__(self, desk_obj, height: int, step: int = 0, drop: int = 0) -> None:
+    def __init__(self, desk_obj, height: int, step=0, drop=0, late=(), regs=None) -> None:
         self.desk, self.height, self.step, self.drop = desk_obj, height, step, drop
+        self.late, self.regs = list(late), regs or {}  # reply delays, fixed registers
         self.sent: list[bytes] = []
         self.silent = False
         self.is_connected = True
@@ -43,11 +44,16 @@ class FakeDesk:
             return
         if data[1] == desk.READ:
             self.height += self.step
-            body = bytes([1, desk.READ, 2]) + self.height.to_bytes(2)
+            value = self.regs.get(int.from_bytes(data[2:4]), self.height)
+            body = bytes([1, desk.READ, 2]) + value.to_bytes(2)
             reply = body + desk.crc16(body).to_bytes(2)
         else:
             reply = data  # writes are echoed
-        self.desk._on_data(None, bytearray(reply))
+        delay = self.late.pop(0) if self.late else 0
+        if delay:
+            asyncio.get_running_loop().call_later(delay, self.desk._on_data, None, bytearray(reply))
+        else:
+            self.desk._on_data(None, bytearray(reply))
 
 
 def _desk(**fake) -> tuple:
@@ -70,6 +76,17 @@ def test_gives_up_after_tries(monkeypatch) -> None:
     with pytest.raises(TimeoutError):
         asyncio.run(d.read(desk.HEIGHT))
     assert len(fake.sent) == desk.TRIES
+
+
+def test_a_late_reply_is_not_taken_for_the_next_register(monkeypatch) -> None:
+    monkeypatch.setattr(desk, "REPLY_S", 0.05)
+    limits = {desk.TOP: 1250, desk.BOTTOM: 620}
+    d, _ = _desk(height=633, regs=limits, late=(0.07, 0, 0.03))
+
+    async def limits_in_turn() -> list[int]:
+        return [await d.read(desk.TOP), await d.read(desk.BOTTOM)]
+
+    assert asyncio.run(limits_in_turn()) == [1250, 620]
 
 
 def test_goto_stops_inside_the_early_stop_margin(monkeypatch) -> None:
