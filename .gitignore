@@ -4,3 +4,4 @@ __pycache__/
 .ruff_cache/
 _reference/apple-homekit-desk-request.md
 uv.lock
+_reference/ble-reconnect-sources.md
