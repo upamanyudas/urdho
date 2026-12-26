@@ -1,6 +1,7 @@
 """Keeps one desk connected and its height fresh."""
 
 import asyncio
+from contextlib import suppress
 from datetime import timedelta
 import logging
 
@@ -41,6 +42,7 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
         self._still = STILL_POLLS
         self._misses = 0
         self._move: asyncio.Task | None = None
+        self._cut_off = False  # link dropped mid-move
 
     async def async_connect(self) -> None:
         self.expected_connected = True
@@ -50,6 +52,7 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
 
     @callback
     def _disconnected(self) -> None:
+        self._cut_off |= self.desk.moving != 0 or self.update_interval == FAST
         # Desk adverts never change. Forget them so the next one calls back (HA 2026.5+).
         if forget := getattr(bluetooth, "async_clear_advertisement_history", None):
             forget(self.hass, self.address)
@@ -61,6 +64,9 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
             raise UpdateFailed(f"{self.address} is out of Bluetooth range")
         try:
             await self.desk.connect(device)
+            if self._cut_off:  # the box keeps driving after a dropped link
+                await self.desk.write(MOVE, STOP)
+                self._cut_off = False
             self.top, self.bottom = await self.desk.read(TOP), await self.desk.read(BOTTOM)
             self.presets = [await self.desk.read(reg) for reg in PRESET_HEIGHT]
             self.firmware = self.firmware or await self.desk.firmware()
@@ -70,6 +76,12 @@ class DeskCoordinator(DataUpdateCoordinator[int | None]):
 
     async def async_disconnect(self) -> None:
         self.expected_connected = False
+        if self._move:
+            self._move.cancel()
+            await asyncio.wait([self._move])
+        # Dropping the link mid-move leaves the desk running: stop presets too.
+        with suppress(TimeoutError, BleakError, ConnectionError):
+            await self.desk.write(MOVE, STOP)
         await self.desk.disconnect()
         self.async_update_listeners()
 
