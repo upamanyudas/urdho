@@ -7,7 +7,14 @@ from homeassistant.core import Event, HomeAssistant, callback
 
 from .coordinator import DeskCoordinator, UrdhoConfigEntry
 
-PLATFORMS = [Platform.BUTTON, Platform.COVER, Platform.NUMBER, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.COVER,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: UrdhoConfigEntry) -> bool:
