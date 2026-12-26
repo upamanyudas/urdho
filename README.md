@@ -46,6 +46,7 @@ You need Bluetooth within reach of the desk: an ESPHome Bluetooth proxy, or the 
 | Save to preset 1–3 | Store the current height |
 | Child lock | Lock the handset |
 | Connect / Disconnect | Free the desk for the app, then take it back |
+| Connected | Whether the Bluetooth link is up |
 
 Options: point *Sitting* and *Standing* at a preset or a height. Defaults: preset 1 and preset 2.
 
@@ -55,6 +56,9 @@ A plain cover shows up as a blind, so "close all the blinds" lowers the desk. Op
 
 ## Good to know
 
+- If the link drops, Urdho reconnects by itself. It retries every 30 s, and on Home Assistant 2026.5 or newer it also reconnects as soon as the desk advertises again.
+- **Safety:** on an SC01, a link that dropped mid-move left the desk running and the handset dead. Urdho sends Stop before it disconnects, and again when it reconnects. If the desk keeps going, unplug it.
+- Handset shows ASR? Reset the desk: hold Up + Down until it reaches the bottom and beeps, then let go.
 - A weak Bluetooth link drops some replies. Urdho resends them. Put a proxy within a few metres for snappy moves.
 - Moves to a height send Stop about 3 cm early. The desk coasts the rest of the way.
 - The box may round a stored preset by 1 mm.
